@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expenses</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--tg-theme-bg-color, #fff);
+    color: var(--tg-theme-text-color, #111);
+    padding: 16px;
+  }
+  h2 { margin: 0 0 4px; font-size: 18px; }
+  .total {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 4px 0 16px;
+  }
+  .total span { font-size: 14px; opacity: 0.6; font-weight: 400; }
+
+  .categories {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin-bottom: 12px;
+    padding-bottom: 4px;
+  }
+  .categories button {
+    flex: none;
+    padding: 8px 12px;
+    border-radius: 20px;
+    border: 1px solid #ccc;
+    background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+    color: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .categories button.active {
+    background: #2b8aef;
+    border-color: #2b8aef;
+    color: #fff;
+  }
+
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  input {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 15px;
+    background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+    color: inherit;
+  }
+  #amount { flex: 1; }
+  #note { flex: 2; }
+
+  .add {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: #2b8aef;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 18px;
+  }
+
+  h3 { font-size: 14px; opacity: 0.7; margin: 0 0 8px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li {
+    background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+  }
+  li .meta { opacity: 0.6; font-size: 12px; margin-top: 2px; }
+  li .amt { font-weight: 600; }
+  li button {
+    border: none;
+    background: none;
+    color: #e5484d;
+    font-size: 13px;
+    margin-left: 10px;
+  }
+  .empty { opacity: 0.5; text-align: center; padding: 20px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <h2>Today's Spending</h2>
+  <div class="total" id="total">$0.00 <span>total</span></div>
+
+  <div class="categories" id="categories">
+    <button class="cat active" data-cat="Food">🍔 Food</button>
+    <button class="cat" data-cat="Transport">🚕 Transport</button>
+    <button class="cat" data-cat="Shopping">🛍️ Shopping</button>
+    <button class="cat" data-cat="Bills">🧾 Bills</button>
+    <button class="cat" data-cat="Other">📦 Other</button>
+  </div>
+
+  <div class="row">
+    <input id="amount" type="number" min="0" step="0.01" placeholder="0.00" />
+    <input id="note" placeholder="What for?" />
+  </div>
+  <button class="add" id="addBtn">Log Expense</button>
+
+  <h3>Recent</h3>
+  <ul id="list"></ul>
+  <div class="empty" id="empty">No expenses logged yet</div>
+
+<script>
+  if (window.Telegram && window.Telegram.WebApp) {
+    Telegram.WebApp.ready();
+    Telegram.WebApp.expand();
+    if (Telegram.WebApp.MainButton) {
+      Telegram.WebApp.MainButton.setText('Log Expense');
+      Telegram.WebApp.MainButton.onClick(() => document.getElementById('addBtn').click());
+    }
+  }
+
+  let activeCat = 'Food';
+  document.querySelectorAll('.cat').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.cat').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeCat = btn.dataset.cat;
+    });
+  });
+
+  const list = document.getElementById('list');
+  const empty = document.getElementById('empty');
+  const totalEl = document.getElementById('total');
+
+  function getExpenses() {
+    return JSON.parse(sessionStorage.getItem('expenses') || '[]');
+  }
+  function saveExpenses(expenses) {
+    sessionStorage.setItem('expenses', JSON.stringify(expenses));
+    render(expenses);
+  }
+
+  function render(expenses) {
+    list.innerHTML = '';
+    empty.style.display = expenses.length ? 'none' : 'block';
+
+    const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+    totalEl.innerHTML = `$${total.toFixed(2)} <span>total</span>`;
+
+    expenses.slice().reverse().forEach((e) => {
+      const i = expenses.indexOf(e);
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <div>
+          <div>${e.category} — ${e.note || 'no note'}</div>
+          <div class="meta">${new Date(e.time).toLocaleTimeString()}</div>
+        </div>
+        <div style="display:flex;align-items:center;">
+          <span class="amt">$${e.amount.toFixed(2)}</span>
+          <button data-i="${i}">✕</button>
+        </div>
+      `;
+      list.appendChild(li);
+    });
+  }
+
+  document.getElementById('addBtn').addEventListener('click', () => {
+    const amount = parseFloat(document.getElementById('amount').value);
+    const note = document.getElementById('note').value.trim();
+    if (!amount || amount <= 0) return;
+
+    const expense = { amount, note, category: activeCat, time: Date.now() };
+    const expenses = getExpenses();
+    expenses.push(expense);
+    saveExpenses(expenses);
+
+    // Send to bot backend to persist on-server
+    if (window.Telegram && window.Telegram.WebApp) {
+      Telegram.WebApp.sendData(JSON.stringify(expense));
+    }
+
+    document.getElementById('amount').value = '';
+    document.getElementById('note').value = '';
+  });
+
+  list.addEventListener('click', (e) => {
+    if (e.target.tagName === 'BUTTON') {
+      const i = parseInt(e.target.dataset.i, 10);
+      const expenses = getExpenses();
+      expenses.splice(i, 1);
+      saveExpenses(expenses);
+    }
+  });
+
+  render(getExpenses());
+</script>
+</body>
+</html>
