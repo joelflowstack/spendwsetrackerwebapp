@@ -6,9 +6,11 @@
 <title>Global Market Analyst</title>
 <style>
   html, body { margin: 0; height: 100%; background: #070b14; }
+  #tap { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: block; background: transparent; }
 </style>
 </head>
 <body>
+<a id="tap" href="https://t.me/GlobalMarketAnalysist" aria-label="Open channel"></a>
 <script>
 (function () {
   var USERNAME = "GlobalMarketAnalysist";
@@ -18,6 +20,11 @@
   var inFrame = false;
   try { inFrame = window.parent !== window; } catch (e) { inFrame = true; }
   var launched = /tgWebApp(Data|Version|Platform)/.test(location.hash + location.search);
+
+  var pm = /tgWebAppPlatform=([a-z_]+)/i.exec(location.hash + "&" + location.search);
+  var platform = pm ? pm[1].toLowerCase() : "";
+  var mobile = platform === "android" || platform === "ios" ||
+               /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   // Send an event to the Telegram app, whichever bridge this client provides
   function post(type, data) {
@@ -50,10 +57,8 @@
     } catch (e) { post("web_app_close"); }
   }
 
-  function tryOpen() {
-    if (opened) return true;
+  function bridgeOpen() {
     if (!readySent) readySent = post("web_app_ready");
-
     var ok = false;
     var tg = window.Telegram && window.Telegram.WebApp;
     if (tg && typeof tg.openTelegramLink === "function" &&
@@ -61,39 +66,58 @@
       try { tg.openTelegramLink(CHANNEL); ok = true; } catch (e) {}
     }
     if (!ok) ok = post("web_app_open_tg_link", { path_full: "/" + USERNAME });
-
-    if (ok) {
-      opened = true;
-      setTimeout(closeApp, 1500);
-    }
     return ok;
   }
 
-  // Last resort: normal browser or a client that ignored the bridge
-  function fallback() {
-    if (opened) return;
-    window.location.href = "tg://resolve?domain=" + USERNAME;
-    setTimeout(function () { if (!opened) window.location.replace(CHANNEL); }, 700);
-  }
+  // Tapping anywhere opens the channel (invisible layer, backup only)
+  document.getElementById("tap").addEventListener("click", function (e) {
+    e.preventDefault();
+    if (!bridgeOpen()) window.location.href = CHANNEL;
+  });
 
-  // Try immediately, then retry every 250ms for about 3 seconds
-  tryOpen();
-  var timer = setInterval(function () {
-    tries++;
-    if (tryOpen()) { clearInterval(timer); return; }
-    if (tries > 12) { clearInterval(timer); fallback(); }
-  }, 250);
+  if (mobile && (launched || inFrame || window.TelegramWebviewProxy)) {
+    // ---------- Phone apps ----------
+    post("web_app_ready");
+    post("web_app_expand");
+    [0, 500, 1200, 2000].forEach(function (t) { setTimeout(bridgeOpen, t); });
+    // Telegram's mobile apps intercept t.me links navigated inside the page
+    setTimeout(function () { window.location.href = CHANNEL; }, 1400);
+    // No auto-close on phones
+  } else {
+    // ---------- Desktop app, Telegram Web, normal browser ----------
+    function tryOpen() {
+      if (opened) return true;
+      if (bridgeOpen()) {
+        opened = true;
+        setTimeout(closeApp, 1500);
+        return true;
+      }
+      return false;
+    }
 
-  // Load Telegram's official script in the background as an extra route
-  var s = document.createElement("script");
-  s.src = "https://telegram.org/js/telegram-web-app.js";
-  s.async = true;
-  s.onload = function () {
-    var tg = window.Telegram && window.Telegram.WebApp;
-    try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+    function fallback() {
+      if (opened) return;
+      window.location.href = "tg://resolve?domain=" + USERNAME;
+      setTimeout(function () { if (!opened) window.location.replace(CHANNEL); }, 700);
+    }
+
     tryOpen();
-  };
-  document.head.appendChild(s);
+    var timer = setInterval(function () {
+      tries++;
+      if (tryOpen()) { clearInterval(timer); return; }
+      if (tries > 12) { clearInterval(timer); fallback(); }
+    }, 250);
+
+    var s = document.createElement("script");
+    s.src = "https://telegram.org/js/telegram-web-app.js";
+    s.async = true;
+    s.onload = function () {
+      var tg = window.Telegram && window.Telegram.WebApp;
+      try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+      tryOpen();
+    };
+    document.head.appendChild(s);
+  }
 })();
 </script>
 </body>
