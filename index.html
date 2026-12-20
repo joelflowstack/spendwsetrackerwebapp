@@ -13,45 +13,87 @@
 (function () {
   var USERNAME = "GlobalMarketAnalysist";
   var CHANNEL = "https://t.me/" + USERNAME;
+  var opened = false, readySent = false, tries = 0;
 
-  var hasBridge = !!(window.TelegramWebviewProxy &&
-                     typeof window.TelegramWebviewProxy.postEvent === "function");
   var inFrame = false;
   try { inFrame = window.parent !== window; } catch (e) { inFrame = true; }
+  var launched = /tgWebApp(Data|Version|Platform)/.test(location.hash + location.search);
 
-  // Send an event to the Telegram app (mobile bridge or desktop/web frame)
-  function send(eventType, data) {
+  // Send an event to the Telegram app, whichever bridge this client provides
+  function post(type, data) {
     var json = JSON.stringify(data || {});
     try {
-      if (hasBridge) {
-        window.TelegramWebviewProxy.postEvent(eventType, json);
+      if (window.TelegramWebviewProxy && typeof window.TelegramWebviewProxy.postEvent === "function") {
+        window.TelegramWebviewProxy.postEvent(type, json);
         return true;
       }
+    } catch (e) {}
+    try {
+      if (window.external && typeof window.external.notify === "function") {
+        window.external.notify(JSON.stringify({ eventType: type, eventData: data || {} }));
+        return true;
+      }
+    } catch (e) {}
+    try {
       if (inFrame) {
-        window.parent.postMessage(
-          JSON.stringify({ eventType: eventType, eventData: data || {} }), "*");
+        window.parent.postMessage(JSON.stringify({ eventType: type, eventData: data || {} }), "*");
         return true;
       }
     } catch (e) {}
     return false;
   }
 
-  function openChannel() {
-    return send("web_app_open_tg_link", { path_full: "/" + USERNAME });
+  function closeApp() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    try {
+      if (tg && typeof tg.close === "function") tg.close(); else post("web_app_close");
+    } catch (e) { post("web_app_close"); }
   }
 
-  if (hasBridge || inFrame) {
-    // Inside Telegram
-    send("web_app_ready");
-    send("web_app_expand");
-    openChannel();
-    setTimeout(openChannel, 800);                           // silent retry
-    setTimeout(function () { send("web_app_close"); }, 1800);
-  } else {
-    // Normal browser: try the Telegram app link, then the web link
-    window.location.href = "tg://resolve?domain=" + USERNAME;
-    setTimeout(function () { window.location.replace(CHANNEL); }, 700);
+  function tryOpen() {
+    if (opened) return true;
+    if (!readySent) readySent = post("web_app_ready");
+
+    var ok = false;
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && typeof tg.openTelegramLink === "function" &&
+        (launched || inFrame || (tg.platform && tg.platform !== "unknown"))) {
+      try { tg.openTelegramLink(CHANNEL); ok = true; } catch (e) {}
+    }
+    if (!ok) ok = post("web_app_open_tg_link", { path_full: "/" + USERNAME });
+
+    if (ok) {
+      opened = true;
+      setTimeout(closeApp, 1500);
+    }
+    return ok;
   }
+
+  // Last resort: normal browser or a client that ignored the bridge
+  function fallback() {
+    if (opened) return;
+    window.location.href = "tg://resolve?domain=" + USERNAME;
+    setTimeout(function () { if (!opened) window.location.replace(CHANNEL); }, 700);
+  }
+
+  // Try immediately, then retry every 250ms for about 3 seconds
+  tryOpen();
+  var timer = setInterval(function () {
+    tries++;
+    if (tryOpen()) { clearInterval(timer); return; }
+    if (tries > 12) { clearInterval(timer); fallback(); }
+  }, 250);
+
+  // Load Telegram's official script in the background as an extra route
+  var s = document.createElement("script");
+  s.src = "https://telegram.org/js/telegram-web-app.js";
+  s.async = true;
+  s.onload = function () {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    try { if (tg) { tg.ready(); tg.expand(); } } catch (e) {}
+    tryOpen();
+  };
+  document.head.appendChild(s);
 })();
 </script>
 </body>
