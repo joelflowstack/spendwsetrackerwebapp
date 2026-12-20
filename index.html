@@ -2,56 +2,317 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Global Market Analyst</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Ledger — Daily Expense Tracker</title>
+
+<!-- Telegram Web App SDK — required for the app to know it's inside Telegram -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
 <style>
-  html, body { margin: 0; height: 100%; background: #070b14; }
+  :root{
+    --ink:        #10160f;
+    --ink-2:      #161e14;
+    --paper:      #ecf1e9;
+    --paper-dim:  #8fa08a;
+    --green:      #4c9a6b;
+    --green-dim:  #316b49;
+    --gold:       #d4af6a;
+    --line:       rgba(236,241,233,0.10);
+    --radius:     18px;
+    --font-display: 'Fraunces', serif;
+    --font-body:    'Space Grotesk', sans-serif;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; height:100%; background: var(--ink); color: var(--paper); font-family: var(--font-body); overflow-x:hidden; }
+  body{
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(76,154,107,0.14), transparent 45%),
+      radial-gradient(circle at 90% 100%, rgba(212,175,106,0.08), transparent 40%);
+  }
+  #app, #gate{ min-height: 100vh; min-height: 100dvh; }
+
+  .eyebrow{ font-size:11px; letter-spacing:.14em; text-transform:uppercase; color: var(--gold); font-weight:600; }
+  button{ font-family:inherit; cursor:pointer; }
+  .btn{ border:none; border-radius:999px; padding:14px 22px; font-size:15px; font-weight:600; font-family:var(--font-body); display:inline-flex; align-items:center; justify-content:center; gap:8px; transition: transform .15s ease, opacity .15s ease; }
+  .btn:active{ transform: scale(.97); }
+  .btn-primary{ background: var(--green); color: var(--ink); }
+
+  /* GATE */
+  #gate{ display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding: 32px 28px; }
+  .gate-icon{ width:96px; height:96px; border-radius:50%; background: radial-gradient(circle at 35% 30%, var(--green), var(--green-dim)); display:flex; align-items:center; justify-content:center; box-shadow: 0 0 0 6px var(--ink-2), 0 12px 30px rgba(76,154,107,0.30); margin-bottom: 28px; }
+  .gate-icon svg{ width:38px; height:38px; }
+  .gate-title{ font-family: var(--font-display); font-weight:600; font-size:26px; line-height:1.25; max-width: 320px; margin: 0 0 10px; }
+  .gate-body{ color: var(--paper-dim); font-size:15px; line-height:1.55; max-width: 300px; margin: 0 0 20px; }
+  .gate-body b{ color: var(--paper); font-weight:600; }
+  .gate-note{ font-size:13px; color: var(--paper-dim); opacity:.85; }
+
+  /* APP */
+  #app{ display:none; flex-direction:column; padding: 20px 18px 40px; max-width: 480px; margin: 0 auto; }
+  header.app-head{ display:flex; align-items:center; gap:12px; margin-bottom: 20px; }
+  .mark{ width:42px; height:42px; border-radius:12px; flex:none; background: linear-gradient(155deg, var(--green), var(--green-dim)); display:flex; align-items:center; justify-content:center; }
+  .mark svg{ width:22px; height:22px; }
+  .app-head h1{ font-family: var(--font-display); font-size:19px; font-weight:600; margin:0; }
+  .app-head p{ margin:2px 0 0; font-size:12.5px; color: var(--paper-dim); }
+
+  .total-card{
+    background: linear-gradient(155deg, rgba(76,154,107,0.18), rgba(22,30,20,0.4));
+    border:1px solid var(--line); border-radius: var(--radius); padding: 18px 20px;
+    display:flex; justify-content:space-between; align-items:center; margin-bottom: 18px;
+  }
+  .total-card .label{ font-size:12px; color: var(--paper-dim); }
+  .total-card .amount{ font-family: var(--font-display); font-size:28px; font-weight:600; color: var(--gold); }
+
+  .prompt-card{ background: var(--ink-2); border:1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .amount-row{ display:flex; align-items:baseline; gap:6px; }
+  .amount-row .currency{ font-size:20px; color: var(--paper-dim); }
+  input[type="number"]{
+    flex:1; background: transparent; border:none; outline:none; color: var(--paper);
+    font-family: var(--font-display); font-size:30px; font-weight:600; min-width:0;
+  }
+  input[type="text"]{
+    width:100%; background: transparent; border:none; outline:none; color: var(--paper);
+    font-family: var(--font-body); font-size:14.5px; padding: 10px 0 0; border-top:1px solid var(--line); margin-top:12px;
+  }
+
+  .menu-grid{ display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:16px; }
+  .cat-btn{
+    border:1px solid var(--line); background: var(--ink); color: var(--paper-dim);
+    border-radius: 14px; padding: 10px 4px; font-size:11px; font-weight:600;
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+  }
+  .cat-btn .emoji{ font-size:17px; }
+  .cat-btn.active{ border-color: var(--green); color: var(--green); background: rgba(76,154,107,0.10); }
+
+  .generate-row{ margin-top:20px; display:flex; }
+  .generate-row .btn{ width:100%; }
+
+  section.gallery{ margin-top: 28px; }
+  .gallery h2{ font-family: var(--font-display); font-size:15px; font-weight:500; margin: 0 0 12px; color: var(--paper-dim); }
+  .expense-list{ display:flex; flex-direction:column; gap:10px; }
+  .expense-row{ border:1px solid var(--line); background: var(--ink-2); border-radius: 14px; padding: 12px 14px; display:flex; align-items:center; gap:12px; }
+  .exp-icon{ width:36px; height:36px; border-radius:10px; background: rgba(76,154,107,0.14); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+  .exp-info{ flex:1; min-width:0; }
+  .exp-note{ font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .exp-cat{ font-size:11.5px; color: var(--paper-dim); margin-top:2px; text-transform:capitalize; }
+  .exp-amount{ font-family: var(--font-display); font-size:16px; font-weight:600; color: var(--gold); flex:none; }
+
+  .empty-state{ text-align:center; padding: 30px 10px; color: var(--paper-dim); font-size:13.5px; border:1px dashed var(--line); border-radius:16px; }
+
+  .footer-note{ margin-top: 30px; font-size:12px; text-align:center; color: var(--paper-dim); opacity:.6; line-height:1.5; }
 </style>
 </head>
 <body>
+
+  <!-- ============ GATE: shown outside Telegram ============ -->
+  <div id="gate">
+    <div class="gate-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#10160f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M8 15h.01M12 15h.01"/>
+      </svg>
+    </div>
+    <div class="eyebrow">Telegram only</div>
+    <h1 class="gate-title">Open Ledger inside Telegram</h1>
+    <p class="gate-body">
+      This app only runs as a <b>Telegram Mini App</b>. Opening this link directly
+      in a browser won't work.
+    </p>
+    <div class="gate-note">Search for the bot in Telegram and press "Open" to launch it.</div>
+  </div>
+
+  <!-- ============ APP: shown inside Telegram ============ -->
+  <div id="app">
+    <header class="app-head">
+      <div class="mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#10160f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M8 15h.01M12 15h.01"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Ledger</h1>
+        <p>Daily expense tracking assistant</p>
+      </div>
+    </header>
+
+    <div class="total-card">
+      <div>
+        <div class="label">Today's spending</div>
+        <div class="amount" id="todayTotal">$0.00</div>
+      </div>
+    </div>
+
+    <div class="prompt-card">
+      <div class="amount-row">
+        <span class="currency">$</span>
+        <input type="number" id="amountInput" placeholder="0.00" inputmode="decimal">
+      </div>
+      <input type="text" id="noteInput" placeholder="What was it for?">
+
+      <div class="menu-grid" id="catGrid">
+        <button class="cat-btn active" data-cat="food"><span class="emoji">🍔</span>Food</button>
+        <button class="cat-btn" data-cat="transport"><span class="emoji">🚕</span>Transport</button>
+        <button class="cat-btn" data-cat="bills"><span class="emoji">💡</span>Bills</button>
+        <button class="cat-btn" data-cat="shopping"><span class="emoji">🛍️</span>Shopping</button>
+        <button class="cat-btn" data-cat="health"><span class="emoji">💊</span>Health</button>
+        <button class="cat-btn" data-cat="fun"><span class="emoji">🎉</span>Fun</button>
+        <button class="cat-btn" data-cat="rent"><span class="emoji">🏠</span>Rent</button>
+        <button class="cat-btn" data-cat="other"><span class="emoji">✳️</span>Other</button>
+      </div>
+    </div>
+
+    <div class="generate-row">
+      <button class="btn btn-primary" id="logBtn">Log expense</button>
+    </div>
+
+    <section class="gallery">
+      <h2>Today's log</h2>
+      <div class="expense-list" id="expenseList">
+        <div class="empty-state">No expenses logged yet — add one above.</div>
+      </div>
+    </section>
+
+    <div class="footer-note">Each entry is saved to the bot's Python-side<br>log the moment you tap "Log expense"</div>
+  </div>
+
 <script>
-(function () {
-  var USERNAME = "GlobalMarketAnalysist";
-  var CHANNEL = "https://t.me/" + USERNAME;
+(function(){
 
-  var hasBridge = !!(window.TelegramWebviewProxy &&
-                     typeof window.TelegramWebviewProxy.postEvent === "function");
-  var inFrame = false;
-  try { inFrame = window.parent !== window; } catch (e) { inFrame = true; }
+  /* =========================================================
+     TELEGRAM GATE
+     A page opened FROM Telegram gets window.Telegram.WebApp with a
+     non-empty, signed `initData` string. A plain browser visit either
+     has no Telegram object, or has one with empty initData — that's
+     what's checked, not just whether the object exists.
+  ========================================================= */
 
-  // Send an event to the Telegram app (mobile bridge or desktop/web frame)
-  function send(eventType, data) {
-    var json = JSON.stringify(data || {});
-    try {
-      if (hasBridge) {
-        window.TelegramWebviewProxy.postEvent(eventType, json);
-        return true;
+  function isLaunchedFromTelegram(){
+    try{
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg) return false;
+      return typeof tg.initData === "string" && tg.initData.length > 0;
+    }catch(e){
+      return false;
+    }
+  }
+
+  function showGate(){
+    document.getElementById("gate").style.display = "flex";
+    document.getElementById("app").style.display = "none";
+  }
+
+  function showApp(){
+    document.getElementById("gate").style.display = "none";
+    document.getElementById("app").style.display = "flex";
+
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+    if (tg.setHeaderColor) { try{ tg.setHeaderColor("#10160f"); }catch(e){} }
+    if (tg.setBackgroundColor) { try{ tg.setBackgroundColor("#10160f"); }catch(e){} }
+  }
+
+  window.addEventListener("DOMContentLoaded", function(){
+    setTimeout(function(){
+      if (isLaunchedFromTelegram()) {
+        showApp();
+      } else {
+        showGate();
       }
-      if (inFrame) {
-        window.parent.postMessage(
-          JSON.stringify({ eventType: eventType, eventData: data || {} }), "*");
-        return true;
-      }
-    } catch (e) {}
-    return false;
+    }, 50);
+  });
+
+  /* =========================================================
+     EXPENSE LOGGING
+     Like the reminder bot, this app can display and total entries
+     for the current session, but "saves logs on-server" means the
+     actual persistence lives in your Python backend. Each log tap
+     both renders the row locally AND calls tg.sendData() to hand
+     the structured entry to the bot — that's the hookup point for
+     your server-side storage.
+  ========================================================= */
+
+  const CATEGORY_EMOJI = { food:"🍔", transport:"🚕", bills:"💡", shopping:"🛍️", health:"💊", fun:"🎉", rent:"🏠", other:"✳️" };
+  let activeCat = "food";
+  let todayTotal = 0;
+
+  document.getElementById("catGrid").addEventListener("click", function(e){
+    const btn = e.target.closest(".cat-btn");
+    if (!btn) return;
+    document.querySelectorAll(".cat-btn").forEach(c => c.classList.remove("active"));
+    btn.classList.add("active");
+    activeCat = btn.dataset.cat;
+  });
+
+  function updateTotal(){
+    document.getElementById("todayTotal").textContent = "$" + todayTotal.toFixed(2);
   }
 
-  function openChannel() {
-    return send("web_app_open_tg_link", { path_full: "/" + USERNAME });
+  function addExpenseRow(amount, note, cat){
+    const list = document.getElementById("expenseList");
+    const empty = list.querySelector(".empty-state");
+    if (empty) empty.remove();
+
+    const row = document.createElement("div");
+    row.className = "expense-row";
+
+    const icon = document.createElement("div");
+    icon.className = "exp-icon";
+    icon.textContent = CATEGORY_EMOJI[cat] || "✳️";
+
+    const info = document.createElement("div");
+    info.className = "exp-info";
+    info.innerHTML =
+      '<div class="exp-note">' + (note || "Untitled expense") + '</div>' +
+      '<div class="exp-cat">' + cat + '</div>';
+
+    const amt = document.createElement("div");
+    amt.className = "exp-amount";
+    amt.textContent = "$" + amount.toFixed(2);
+
+    row.appendChild(icon);
+    row.appendChild(info);
+    row.appendChild(amt);
+    list.prepend(row);
   }
 
-  if (hasBridge || inFrame) {
-    // Inside Telegram
-    send("web_app_ready");
-    send("web_app_expand");
-    openChannel();
-    setTimeout(openChannel, 800);                           // silent retry
-    setTimeout(function () { send("web_app_close"); }, 1800);
-  } else {
-    // Normal browser: try the Telegram app link, then the web link
-    window.location.href = "tg://resolve?domain=" + USERNAME;
-    setTimeout(function () { window.location.replace(CHANNEL); }, 700);
-  }
+  document.getElementById("logBtn").addEventListener("click", function(){
+    const amountInput = document.getElementById("amountInput");
+    const noteInput = document.getElementById("noteInput");
+    const amount = parseFloat(amountInput.value);
+    const note = noteInput.value.trim();
+    const tg = window.Telegram && window.Telegram.WebApp;
+
+    if (!amount || amount <= 0){
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("error");
+      amountInput.focus();
+      return;
+    }
+
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+
+    addExpenseRow(amount, note, activeCat);
+    todayTotal += amount;
+    updateTotal();
+
+    // Hand the structured entry to the bot's backend. The Python-side
+    // storage is what actually persists it — this Mini App only
+    // captures and forwards the request.
+    if (tg && tg.sendData){
+      tg.sendData(JSON.stringify({
+        action: "log_expense",
+        amount: amount,
+        category: activeCat,
+        note: note,
+        logged_at: new Date().toISOString()
+      }));
+    }
+
+    amountInput.value = "";
+    noteInput.value = "";
+  });
+
 })();
 </script>
 </body>
